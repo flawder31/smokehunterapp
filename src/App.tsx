@@ -831,6 +831,29 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
                 <button className="primary" type="submit">
                   <Check size={18} /> Сохранить
                 </button>
+                <button
+                  className="ghost"
+                  type="button"
+                  onClick={async (event) => {
+                    const form = new FormData(event.currentTarget.closest("form")!);
+                    const priceValue = String(form.get("price") ?? "").trim();
+                    const seriesPrefix = editing.name.split(" — ")[0].trim();
+                    try {
+                      await api.admin.updateProduct(editing.id, {
+                        price: priceValue ? Number(priceValue) : null,
+                        seriesPrefix,
+                      });
+                      onCatalogChange();
+                      setError("");
+                      haptic("success");
+                    } catch (err) {
+                      setError(err instanceof ApiError ? err.message : "Не удалось применить цену к серии");
+                      haptic("error");
+                    }
+                  }}
+                >
+                  Применить цену ко всей серии
+                </button>
               </form>
             )}
             <div className="admin-list">

@@ -25,7 +25,7 @@ export function shortId(prefix) {
 }
 
 function emptyDb() {
-  return { orders: [], requests: [], reviews: [], products: [] };
+  return { orders: [], requests: [], reviews: [], products: [], productOverrides: {} };
 }
 
 export class Store {
@@ -156,6 +156,15 @@ export class Store {
     Object.assign(product, patch);
     this.save();
     return product;
+  }
+
+  updateProductOverride(id, patch) {
+    this.data.productOverrides[id] = {
+      ...(this.data.productOverrides[id] ?? {}),
+      ...patch,
+    };
+    this.save();
+    return this.data.productOverrides[id];
   }
 
   deleteProduct(id) {

@@ -7,7 +7,7 @@ import path from "node:path";
 import { config, assertConfig } from "./config.mjs";
 import { Store, shortId } from "./store.mjs";
 import { validateInitData, isAdmin, publicUser } from "./auth.mjs";
-import { catalogPayload, findProduct, isCategory, isComingSoon, categories } from "./catalog.mjs";
+import { buildCatalog, catalogPayload, findProduct, isCategory, isComingSoon, categories } from "./catalog.mjs";
 import {
   enqueueTelegram,
   notifyAdmins,
@@ -358,7 +358,7 @@ route("PATCH", /^\/api\/admin\/requests\/([^/]+)$/, async (req, _url, match) => 
 
 route("GET", /^\/api\/admin\/products$/, (req) => {
   requireAdmin(req);
-  return { ok: true, products: store.data.products, categories };
+  return { ok: true, products: buildCatalog(store), categories };
 });
 
 route("POST", /^\/api\/admin\/products$/, async (req) => {
@@ -416,10 +416,20 @@ route("PATCH", /^\/api\/admin\/products\/([^/]+)$/, async (req, _url, match) => 
     patch.category = category;
   }
 
+  const seriesPrefix = text(body.seriesPrefix, 200, "Серия");
+  if (seriesPrefix && patch.price !== undefined) {
+    const matches = buildCatalog(store).filter((product) => product.name.startsWith(seriesPrefix));
+    for (const product of matches) store.updateProductOverride(product.id, { price: patch.price });
+  }
+
   if (!Object.keys(patch).length) throw new HttpError(400, "Нет полей для обновления");
 
-  const product = store.updateProduct(safeDecode(match[1]), patch);
-  if (!product) throw new HttpError(404, "Товар не найден");
+  const productId = safeDecode(match[1]);
+  const existing = findProduct(store, productId);
+  if (!existing) throw new HttpError(404, "Товар не найден");
+  const product = store.data.products.some((item) => item.id === productId)
+    ? store.updateProduct(productId, patch)
+    : { ...existing, ...store.updateProductOverride(productId, patch) };
   return { ok: true, product };
 });
 

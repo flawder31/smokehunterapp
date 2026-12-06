@@ -47,7 +47,11 @@ export function loadLibrary() {
 }
 
 export function buildCatalog(store) {
-  const products = [...loadLibrary(), ...(store?.data.products ?? [])];
+  const overrides = store?.data.productOverrides ?? {};
+  const products = [
+    ...loadLibrary().map((product) => ({ ...product, ...(overrides[product.id] ?? {}) })),
+    ...(store?.data.products ?? []),
+  ];
   return products.filter((product) => !isComingSoon(product.category));
 }
 

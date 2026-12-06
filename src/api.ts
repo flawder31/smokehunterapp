@@ -158,6 +158,7 @@ export const api = {
       color: string;
       price: number | null; // <-- ДОБАВЛЕНО
       metrics: Metrics;
+      seriesPrefix?: string;
     }>) =>
       request<{ ok: true; product: Product }>(`/api/admin/products/${encodeURIComponent(id)}`, {
         method: "PATCH",
