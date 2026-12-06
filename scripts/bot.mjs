@@ -25,7 +25,6 @@ async function sendWelcomeAnimation(chatId, caption) {
   form.append("chat_id", String(chatId));
   form.append("caption", caption);
   form.append("parse_mode", "HTML");
-  form.append("reply_markup", JSON.stringify(replyKeyboard()));
   form.append("animation", new Blob([await fs.readFile(file)], { type: "image/gif" }), "welcome.gif");
   const response = await fetch(`https://api.telegram.org/bot${config.botToken}/sendAnimation`, {
     method: "POST",
@@ -41,15 +40,29 @@ async function welcome(chatId, firstName = "") {
     `🚬 <b>SMOKE HUNTER</b>${name}!\n\n` +
       "Каталог электронных сигарет и картриджей в одном месте.\n" +
       "Выберите нужную позицию в приложении и отправьте заявку менеджеру.\n\n" +
-      "📣 <a href=\"https://t.me/smokehunter77\">Подпишитесь на канал</a>, чтобы не пропустить новости, новинки и обновления ассортимента.\n\n" +
       "<i>Цены и наличие подтверждает менеджер. Только 18+.</i>\n\n" +
       "<i>Вся информация в приложении носит информационный характер и не является рекламой. " +
       "Мы не реализуем никотиносодержащую продукцию и устройства для её потребления дистанционно.</i>";
   try {
-    return await sendWelcomeAnimation(chatId, caption);
+    await sendWelcomeAnimation(chatId, caption);
+    // Отдельное сообщение гарантирует отображение ссылки и постоянной клавиатуры.
+    return await sendMessage(
+      chatId,
+      "📣 <b>Подпишитесь на наш Telegram-канал</b>\n" +
+        "<a href=\"https://t.me/smokehunter77\">Новости, новинки и обновления ассортимента</a>\n\n" +
+        "Нажмите кнопку ниже, чтобы открыть приложение:",
+      {
+      reply_markup: replyKeyboard(),
+      },
+    );
   } catch (error) {
     console.error(`[bot] GIF не отправлен: ${error.message}`);
-    return sendMessage(chatId, caption, { reply_markup: replyKeyboard() });
+    return sendMessage(
+      chatId,
+      `${caption}\n\n📣 <b>Подпишитесь на наш Telegram-канал</b>\n` +
+        `<a href="https://t.me/smokehunter77">Новости, новинки и обновления ассортимента</a>`,
+      { reply_markup: replyKeyboard() },
+    );
   }
 }
 
