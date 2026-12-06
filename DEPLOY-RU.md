@@ -16,12 +16,27 @@
 | Заказ по каждой карточке | кнопка «Заказать» в карточке и в деталях |
 | Уведомление админам в Telegram | `server/telegram.mjs` |
 | Заявка «не нашли позицию» | кнопка в каталоге, профиле и в разделе «Скоро» |
+| Приветственная карточка бота | `scripts/bot.mjs`, команда `/start` |
 | Админ-панель (заказы, заявки, создание карточек) | только для `ADMIN_IDS` |
 | Отзывы только после заказа | `POST /api/reviews` |
 | Цены не показываются | баннер «Цены и наличие — по запросу» |
 | Жевательный табак и жидкости | плашка «Скоро», карточек нет |
 
 Цены в мини-аппе не хранятся вообще — менеджер называет стоимость после заявки.
+
+### Бот с кнопкой открытия приложения
+
+Для ответа на `/start` используется отдельный long-polling сервис. После обновления проекта:
+
+```bash
+sudo cp deploy/smokehunter-bot.service /etc/systemd/system/smokehunter-bot.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now smokehunter-bot
+sudo systemctl status smokehunter-bot --no-pager
+```
+
+В `.env` должны быть заполнены `BOT_TOKEN` (новый токен из BotFather) и
+`PUBLIC_URL=https://smokehunter.gleeze.com`. Логи: `sudo journalctl -u smokehunter-bot -f`.
 
 ---
 

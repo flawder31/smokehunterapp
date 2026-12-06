@@ -1,0 +1,19 @@
+[Unit]
+Description=SMOKE HUNTER Telegram start bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/smokehunter
+ExecStart=/usr/bin/node /opt/smokehunter/scripts/bot.mjs
+Restart=always
+RestartSec=5
+Environment=NODE_ENV=production
+User=smokehunter
+Group=smokehunter
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

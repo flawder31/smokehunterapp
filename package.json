@@ -9,6 +9,7 @@
     "start": "node server/index.mjs",
     "server": "node server/index.mjs",
     "setup-bot": "node scripts/setup-bot.mjs",
+    "bot": "node scripts/bot.mjs",
     "check": "tsc --noEmit",
     "preview": "vite preview",
     "format": "oxfmt"
