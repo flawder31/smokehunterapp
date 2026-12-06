@@ -277,6 +277,9 @@ button:disabled { opacity: 0.6; cursor: progress; }
   font-size: 12px;
 }
 .row-actions code { font-size: 10px; color: var(--muted); }
+.order-actions { display: inline-flex; align-items: center; gap: 10px; }
+.danger-icon { display: inline-grid; place-items: center; padding: 7px; border: 1px solid #ff7b7b66; border-radius: 7px; color: #ff9b9b; background: #ff7b7b12; }
+.danger-icon:hover { border-color: #ff7b7b; background: #ff7b7b24; }
 
 .pill {
   display: inline-block;

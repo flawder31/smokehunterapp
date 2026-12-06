@@ -6,6 +6,7 @@ export type ApiUser = { id: number; name: string; username: string; isAdmin: boo
 
 export type OrderRecord = {
   id: string;
+  number?: number;
   productId: string;
   productName: string;
   quantity: number;
@@ -129,6 +130,8 @@ export const api = {
         method: "PATCH",
         body: JSON.stringify({ status }),
       }),
+    deleteOrder: (id: string) =>
+      request<{ ok: true }>(`/api/admin/orders/${encodeURIComponent(id)}`, { method: "DELETE" }),
     requests: () => request<{ ok: true; requests: AdminRequest[] }>("/api/admin/requests"),
     setRequestStatus: (id: string, status: string) =>
       request<{ ok: true }>(`/api/admin/requests/${encodeURIComponent(id)}`, {

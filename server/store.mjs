@@ -40,6 +40,11 @@ export class Store {
       const raw = fs.readFileSync(this.file, "utf8");
       const parsed = JSON.parse(raw);
       this.data = { ...emptyDb(), ...parsed };
+      let nextNumber = 1;
+      for (const order of [...this.data.orders].reverse()) {
+        if (!Number.isFinite(Number(order.number))) order.number = nextNumber;
+        nextNumber = Math.max(nextNumber, Number(order.number) + 1);
+      }
     } catch (error) {
       if (error.code !== "ENOENT") console.error(`[store] не удалось прочитать ${this.file}: ${error.message}`);
     }
@@ -58,8 +63,10 @@ export class Store {
 
   // ---------- заказы ----------
   addOrder(order) {
+    const number = Math.max(0, ...this.data.orders.map((item) => Number(item.number ?? item.id)).filter(Number.isFinite)) + 1;
     const record = {
       status: "new",
+      number,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       ...order,
@@ -87,6 +94,13 @@ export class Store {
     Object.assign(order, patch, { updatedAt: new Date().toISOString() });
     this.save();
     return order;
+  }
+
+  deleteOrder(id) {
+    const before = this.data.orders.length;
+    this.data.orders = this.data.orders.filter((order) => String(order.id) !== String(id));
+    if (this.data.orders.length !== before) this.save();
+    return this.data.orders.length !== before;
   }
 
   // ---------- заявки «не нашли позицию» ----------

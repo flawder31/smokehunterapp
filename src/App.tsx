@@ -27,6 +27,7 @@ import {
   Sparkles,
   Star,
   Sun,
+  Trash2,
   UserRound,
   X,
 } from "lucide-react";
@@ -513,6 +514,17 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
     }
   };
 
+  const deleteOrder = async (id: string) => {
+    try {
+      await api.admin.deleteOrder(id);
+      setOrders((current) => current.filter((order) => order.id !== id));
+      haptic("success");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Не удалось удалить заказ");
+      haptic("error");
+    }
+  };
+
   const changeRequest = async (id: string, status: string) => {
     try {
       await api.admin.setRequestStatus(id, status);
@@ -608,7 +620,12 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
                     </option>
                   ))}
                 </select>
-                <code>{order.id}</code>
+                <span className="order-actions">
+                  <code>№ {order.number ?? order.id}</code>
+                  <button className="danger-icon" type="button" onClick={() => void deleteOrder(order.id)} aria-label={`Удалить заказ ${order.number ?? order.id}`}>
+                    <Trash2 size={16} />
+                  </button>
+                </span>
               </div>
             </article>
           ))}
@@ -1327,7 +1344,7 @@ export default function App() {
                   <span>
                     <b>{order.productName}</b>
                     <small>
-                      {order.quantity} шт. · {order.createdAtLabel}
+                      Заказ № {order.number ?? order.id} · {order.quantity} шт. · {order.createdAtLabel}
                     </small>
                   </span>
                   <StatusPill status={order.status} />

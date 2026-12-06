@@ -225,7 +225,7 @@ route("POST", /^\/api\/orders$/, async (req) => {
   const contact = text(body.contact, 120, "Контакт");
 
   const order = store.addOrder({
-    id: shortId("SH"),
+    id: String(Math.max(0, ...store.data.orders.map((item) => Number(item.number ?? item.id)).filter(Number.isFinite)) + 1),
     userId: user.id,
     userName: [user.firstName, user.lastName].filter(Boolean).join(" ") || `ID ${user.id}`,
     username: user.username,
@@ -240,13 +240,14 @@ route("POST", /^\/api\/orders$/, async (req) => {
     await notifyAdmins(formatOrderCard(order), { ...orderKeyboard() });
   });
 
-  return { ok: true, order: { id: order.id, status: order.status, createdAt: order.createdAt } };
+  return { ok: true, order: { id: order.id, number: order.number, status: order.status, createdAt: order.createdAt } };
 });
 
 route("GET", /^\/api\/orders\/mine$/, (req) => {
   const user = authenticate(req);
   const orders = store.listOrders({ userId: user.id, limit: 50 }).map((order) => ({
     id: order.id,
+    number: order.number,
     productId: order.productId,
     productName: order.productName,
     quantity: order.quantity,
@@ -336,6 +337,13 @@ route("PATCH", /^\/api\/admin\/orders\/([^/]+)$/, async (req, _url, match) => {
   const order = store.updateOrder(safeDecode(match[1]), { status });
   if (!order) throw new HttpError(404, "Заказ не найден");
   return { ok: true, order };
+});
+
+route("DELETE", /^\/api\/admin\/orders\/([^/]+)$/, (req, _url, match) => {
+  requireAdmin(req);
+  const deleted = store.deleteOrder(safeDecode(match[1]));
+  if (!deleted) throw new HttpError(404, "Заказ не найден");
+  return { ok: true };
 });
 
 route("GET", /^\/api\/admin\/requests$/, (req, url) => {
