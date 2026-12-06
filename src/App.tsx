@@ -437,6 +437,7 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
   const [tab, setTab] = useState<"orders" | "requests" | "products">("orders");
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [requests, setRequests] = useState<AdminRequest[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [stats, setStats] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -448,14 +449,16 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
     setLoading(true);
     setError("");
     try {
-      const [summary, orderList, requestList] = await Promise.all([
+      const [summary, orderList, requestList, productList] = await Promise.all([
         api.admin.summary(),
         api.admin.orders(),
         api.admin.requests(),
+        api.admin.products(),
       ]);
       setStats(summary.stats as Record<string, unknown>);
       setOrders(orderList.orders);
       setRequests(requestList.requests);
+      setProducts(productList.products);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Не удалось загрузить данные");
     } finally {
@@ -830,7 +833,23 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
                 </button>
               </form>
             )}
-            {!orders.length && !requests.length && null}
+            <div className="admin-list">
+              {!products.length && <p className="notice">Карточек из админ-панели пока нет.</p>}
+              {products.map((product) => (
+                <button
+                  className="list-row"
+                  key={product.id}
+                  type="button"
+                  onClick={() => setEditing(product)}
+                >
+                  <span>
+                    <b>{product.name}</b>
+                    <small>{product.brand} · {formatPrice(product.price)}</small>
+                  </span>
+                  <ChevronRight size={18} />
+                </button>
+              ))}
+            </div>
           </div>
         </>
       )}

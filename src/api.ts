@@ -121,6 +121,7 @@ export const api = {
     }),
   admin: {
     summary: () => request<{ ok: true; stats: Record<string, number | Record<string, number>> }>("/api/admin/summary"),
+    products: () => request<{ ok: true; products: Product[] }>("/api/admin/products"),
     orders: (status = "") =>
       request<{ ok: true; orders: AdminOrder[] }>(`/api/admin/orders${status ? `?status=${status}` : ""}`),
     setOrderStatus: (id: string, status: string) =>
