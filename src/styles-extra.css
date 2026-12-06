@@ -227,6 +227,29 @@ button:disabled { opacity: 0.6; cursor: progress; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .admin-list { display: grid; gap: 12px; }
+.product-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, .4fr); gap: 10px; margin: 14px 0; }
+.product-tools input, .product-tools select { width: 100%; min-width: 0; box-sizing: border-box; padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--ink); }
+.brand-groups { display: grid; gap: 8px; }
+.brand-group { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--glass); }
+.brand-group-head { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 14px; color: var(--ink); text-align: left; }
+.brand-group-head span { display: grid; gap: 3px; }
+.brand-group-head small { color: var(--muted); font-size: 11px; }
+.brand-group-head svg { color: var(--violet); transition: transform .15s ease; }
+.brand-group-head svg.rotated { transform: rotate(90deg); }
+.brand-products { display: grid; gap: 1px; padding: 0 8px 8px; border-top: 1px solid var(--line); }
+.brand-products .list-row { border-width: 0 0 1px; border-radius: 0; }
+.editor, .editor * { box-sizing: border-box; min-width: 0; }
+.editor { width: 100%; overflow: hidden; }
+.editor .form-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.editor .form-row label { min-width: 0; }
+.editor input:not([type="range"]), .editor textarea, .editor select { width: 100%; max-width: 100%; }
+@media (max-width: 560px) {
+  .product-tools { grid-template-columns: 1fr; }
+  .editor .form-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 380px) {
+  .editor .form-row { grid-template-columns: 1fr; }
+}
 .admin-row {
   display: grid;
   gap: 8px;

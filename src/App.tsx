@@ -444,6 +444,29 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
   const [metrics, setMetrics] = useState<Metrics>({ strength: 5, sweetness: 5, cold: 5 });
   const [editMetrics, setEditMetrics] = useState<Metrics>({ strength: 5, sweetness: 5, cold: 5 });
   const [editing, setEditing] = useState<Product | null>(null);
+  const [productSearch, setProductSearch] = useState("");
+  const [productBrand, setProductBrand] = useState("");
+  const [productPage, setProductPage] = useState(1);
+  const [openBrands, setOpenBrands] = useState<string[]>([]);
+
+  const productBrands = useMemo(
+    () => [...new Set(products.map((product) => product.brand))].sort((a, b) => a.localeCompare(b, "ru")),
+    [products],
+  );
+  const filteredProducts = useMemo(() => {
+    const query = normalizeSearch(productSearch);
+    return products.filter((product) =>
+      (!productBrand || product.brand === productBrand) &&
+      (!query || normalizeSearch(`${product.name} ${product.brand}`).includes(query)),
+    );
+  }, [products, productBrand, productSearch]);
+  const productsPerPage = 60;
+  const visibleProducts = filteredProducts.slice(0, productPage * productsPerPage);
+  const groupedProducts = useMemo(() => {
+    const groups = new Map<string, Product[]>();
+    for (const product of visibleProducts) groups.set(product.brand, [...(groups.get(product.brand) ?? []), product]);
+    return [...groups.entries()];
+  }, [visibleProducts]);
 
   const load = async () => {
     setLoading(true);
@@ -856,23 +879,41 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
                 </button>
               </form>
             )}
-            <div className="admin-list">
-              {!products.length && <p className="notice">Карточек из админ-панели пока нет.</p>}
-              {products.map((product) => (
-                <button
-                  className="list-row"
-                  key={product.id}
-                  type="button"
-                  onClick={() => setEditing(product)}
-                >
-                  <span>
-                    <b>{product.name}</b>
-                    <small>{product.brand} · {formatPrice(product.price)}</small>
-                  </span>
-                  <ChevronRight size={18} />
-                </button>
-              ))}
+            <div className="product-tools">
+              <input
+                value={productSearch}
+                onChange={(event) => { setProductSearch(event.target.value); setProductPage(1); }}
+                placeholder="Найти бренд или модель"
+                aria-label="Поиск карточек"
+              />
+              <select value={productBrand} onChange={(event) => { setProductBrand(event.target.value); setProductPage(1); }} aria-label="Фильтр по бренду">
+                <option value="">Все бренды ({products.length})</option>
+                {productBrands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
+              </select>
             </div>
+            <div className="brand-groups">
+              {!filteredProducts.length && <p className="notice">Ничего не найдено.</p>}
+              {groupedProducts.map(([brand, brandProducts]) => {
+                const isOpen = openBrands.includes(brand) || Boolean(productSearch) || Boolean(productBrand);
+                return (
+                  <section className="brand-group" key={brand}>
+                    <button className="brand-group-head" type="button" onClick={() => setOpenBrands((current) => isOpen ? current.filter((item) => item !== brand) : [...current, brand])}>
+                      <span><b>{brand}</b><small>{brandProducts.length} моделей в выдаче</small></span>
+                      <ChevronRight size={18} className={isOpen ? "rotated" : ""} />
+                    </button>
+                    {isOpen && <div className="brand-products">
+                      {brandProducts.map((product) => (
+                        <button className="list-row" key={product.id} type="button" onClick={() => setEditing(product)}>
+                          <span><b>{product.name}</b><small>{formatPrice(product.price)}</small></span>
+                          <ChevronRight size={16} />
+                        </button>
+                      ))}
+                    </div>}
+                  </section>
+                );
+              })}
+            </div>
+            {visibleProducts.length < filteredProducts.length && <button className="load-more" onClick={() => setProductPage((page) => page + 1)}>Показать ещё</button>}
           </div>
         </>
       )}
