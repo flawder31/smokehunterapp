@@ -15,6 +15,32 @@
 .request-banner b { display: block; font-size: 13px; margin-bottom: 4px; }
 .request-banner p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
 
+.channel-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 22px;
+  padding: 13px 15px;
+  border: 1px solid #4d9dff66;
+  border-radius: 10px;
+  background: linear-gradient(110deg, #287dca24, transparent 75%), var(--glass);
+}
+.channel-banner-icon { flex: 0 0 auto; font-size: 21px; }
+.channel-banner b { display: block; margin-bottom: 3px; font-size: 13px; }
+.channel-banner p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.channel-banner-link {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  margin-left: auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #2481cc;
+  color: #fff;
+}
+.channel-banner-link:hover { background: #3698e8; }
+
 .card-order {
   display: flex;
   align-items: center;

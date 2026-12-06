@@ -10,6 +10,7 @@ import {
   ClipboardList,
   Clock,
   Droplet,
+  ExternalLink,
   Heart,
   LayoutGrid,
   MessageSquare,
@@ -1378,6 +1379,23 @@ export default function App() {
                 <b>Цены и наличие — по запросу</b>
                 <p>Оставьте заявку, менеджер свяжется с вами и подтвердит заказ.</p>
               </div>
+            </div>
+
+            <div className="channel-banner">
+              <div className="channel-banner-icon">📣</div>
+              <div>
+                <b>Подпишитесь на наш Telegram-канал</b>
+                <p>Новости, обновления ассортимента и новинки — чтобы ничего не пропустить.</p>
+              </div>
+              <a
+                className="channel-banner-link"
+                href="https://t.me/smokehunter77"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Открыть Telegram-канал SMOKE HUNTER"
+              >
+                <ExternalLink size={17} />
+              </a>
             </div>
 
             <div className="search">
