@@ -24,6 +24,21 @@ export type Product = {
   price?: number | null;
 };
 
+/** Formats catalog prices consistently in the admin UI and product cards. */
+export function formatPrice(price: number | null | undefined, currency = "RUB") {
+  if (price === null || price === undefined || !Number.isFinite(price)) {
+    return "Цена по запросу";
+  }
+  return new Intl.NumberFormat("ru-RU", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 0,
+  }).format(price);
+}
+
+// Backward-compatible alias for existing UI code using the lowercase name.
+export const formatprice = formatPrice;
+
 export function isCategory(value: string): value is Category {
   return Object.prototype.hasOwnProperty.call(categories, value);
 }

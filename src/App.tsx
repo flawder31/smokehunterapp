@@ -33,6 +33,7 @@ import {
 import {
   categories,
   categoryIds,
+  formatPrice,
   isComingSoon,
   libraryProducts,
   matchesSearch,
@@ -285,7 +286,9 @@ function OrderSheet({ product, onClose }: { product: Product; onClose: () => voi
           <span className="mini-swatch" style={{ background: product.color }} />
           <span>
             <b>{product.name}</b>
-            <small>Цена и наличие — по запросу</small>
+            <small>
+              {formatPrice(product.price) ?? "Цена и наличие — по запросу"}
+            </small>
           </span>
         </div>
         <div className="qty">
@@ -438,6 +441,8 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [metrics, setMetrics] = useState<Metrics>({ strength: 5, sweetness: 5, cold: 5 });
+  const [editMetrics, setEditMetrics] = useState<Metrics>({ strength: 5, sweetness: 5, cold: 5 });
+  const [editing, setEditing] = useState<Product | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -461,6 +466,14 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
   useEffect(() => {
     void load();
   }, []);
+
+  useEffect(() => {
+    if (editing) {
+      setEditMetrics(
+        editing.metrics ?? { strength: 5, sweetness: 5, cold: 5 },
+      );
+    }
+  }, [editing]);
 
   const changeOrder = async (id: string, status: string) => {
     try {
@@ -608,90 +621,218 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
       )}
 
       {tab === "products" && (
-        <form
-          className="editor"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            const formEl = event.currentTarget;
-            const form = new FormData(formEl);
-            setError("");
-            try {
-              await api.admin.createProduct({
-                name: String(form.get("name")).trim(),
-                brand: String(form.get("brand")).trim(),
-                category: String(form.get("category")),
-                description: String(form.get("description")).trim(),
-                nicotine: Number(form.get("nicotine")),
-                color: String(form.get("color")),
-                metrics,
-              });
-              formEl.reset();
-              setMetrics({ strength: 5, sweetness: 5, cold: 5 });
-              onCatalogChange();
-              haptic("success");
-            } catch (err) {
-              setError(err instanceof ApiError ? err.message : "Не удалось создать карточку");
-              haptic("error");
-            }
-          }}
-        >
-          <div className="section-title">
-            <h2>Новая карточка</h2>
-            <Plus size={20} />
-          </div>
-          <label>
-            Название
-            <input name="name" placeholder="Например, NOVA S" required maxLength={80} />
-          </label>
-          <label>
-            Бренд
-            <input name="brand" required maxLength={60} />
-          </label>
-          <label>
-            Категория
-            <select name="category">
-              {categoryIds
-                .filter((id) => !isComingSoon(id))
-                .map((id) => (
-                  <option key={id} value={id}>
-                    {categories[id]}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label>
-            Описание
-            <textarea
-              name="description"
-              placeholder="Информация о продукте"
-              required
-              maxLength={1000}
-            />
-          </label>
-          <div className="form-row">
+        <>
+          <form
+            className="editor"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const formEl = event.currentTarget;
+              const form = new FormData(formEl);
+              setError("");
+              try {
+                await api.admin.createProduct({
+                  name: String(form.get("name")).trim(),
+                  brand: String(form.get("brand")).trim(),
+                  category: String(form.get("category")),
+                  description: String(form.get("description")).trim(),
+                  nicotine: Number(form.get("nicotine")),
+                  color: String(form.get("color")),
+                  price: form.get("price") ? Number(form.get("price")) : null,
+                  metrics,
+                });
+                formEl.reset();
+                setMetrics({ strength: 5, sweetness: 5, cold: 5 });
+                onCatalogChange();
+                haptic("success");
+              } catch (err) {
+                setError(err instanceof ApiError ? err.message : "Не удалось создать карточку");
+                haptic("error");
+              }
+            }}
+          >
+            <div className="section-title">
+              <h2>Новая карточка</h2>
+              <Plus size={20} />
+            </div>
             <label>
-              Никотин, мг/мл
-              <input
-                name="nicotine"
-                type="number"
-                min="0"
-                max="100"
-                step="0.1"
-                defaultValue="0"
+              Название
+              <input name="name" placeholder="Например, NOVA S" required maxLength={80} />
+            </label>
+            <label>
+              Бренд
+              <input name="brand" required maxLength={60} />
+            </label>
+            <label>
+              Категория
+              <select name="category">
+                {categoryIds
+                  .filter((id) => !isComingSoon(id))
+                  .map((id) => (
+                    <option key={id} value={id}>
+                      {categories[id]}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Описание
+              <textarea
+                name="description"
+                placeholder="Информация о продукте"
                 required
+                maxLength={1000}
               />
             </label>
-            <label>
-              Цвет макета
-              <input name="color" type="color" defaultValue="#baff29" />
-            </label>
+            <div className="form-row">
+              <label>
+                Никотин, мг/мл
+                <input
+                  name="nicotine"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  defaultValue="0"
+                  required
+                />
+              </label>
+              <label>
+                Цена, ₽
+                <input
+                  name="price"
+                  type="number"
+                  min="0"
+                  max="1000000"
+                  step="1"
+                  placeholder="Оставьте пустым для «по запросу»"
+                />
+              </label>
+              <label>
+                Цвет макета
+                <input name="color" type="color" defaultValue="#baff29" />
+              </label>
+            </div>
+            <h3>Характеристики</h3>
+            <Ranges value={metrics} onChange={setMetrics} />
+            <button className="primary" type="submit">
+              <Plus size={18} /> Добавить карточку
+            </button>
+          </form>
+
+          <div className="section-title">
+            <h2>Каталог</h2>
+            <span>Цена редактируется по нажатию</span>
           </div>
-          <h3>Характеристики</h3>
-          <Ranges value={metrics} onChange={setMetrics} />
-          <button className="primary" type="submit">
-            <Plus size={18} /> Добавить карточку
-          </button>
-        </form>
+          <div className="admin-list">
+            {editing && (
+              <form
+                className="editor"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  const form = new FormData(event.currentTarget);
+                  setError("");
+                  try {
+                    await api.admin.updateProduct(editing.id, {
+                      name: String(form.get("name")).trim(),
+                      brand: String(form.get("brand")).trim(),
+                      description: String(form.get("description")).trim(),
+                      nicotine: Number(form.get("nicotine")),
+                      color: String(form.get("color")),
+                      price: form.get("price") ? Number(form.get("price")) : null,
+                      metrics: editMetrics,
+                    });
+                    setEditing(null);
+                    onCatalogChange();
+                    setTab("products");
+                    haptic("success");
+                  } catch (err) {
+                    setError(
+                      err instanceof ApiError ? err.message : "Не удалось обновить карточку",
+                    );
+                    haptic("error");
+                  }
+                }}
+              >
+                <div className="section-title">
+                  <h2>Редактирование</h2>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    onClick={() => setEditing(null)}
+                    aria-label="Отменить"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                <label>
+                  Название
+                  <input
+                    name="name"
+                    defaultValue={editing.name}
+                    required
+                    maxLength={80}
+                  />
+                </label>
+                <label>
+                  Бренд
+                  <input
+                    name="brand"
+                    defaultValue={editing.brand}
+                    required
+                    maxLength={60}
+                  />
+                </label>
+                <label>
+                  Описание
+                  <textarea
+                    name="description"
+                    defaultValue={editing.description}
+                    maxLength={1000}
+                  />
+                </label>
+                <div className="form-row">
+                  <label>
+                    Никотин, мг/мл
+                    <input
+                      name="nicotine"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.1"
+                      defaultValue={editing.nicotine ?? 0}
+                    />
+                  </label>
+                  <label>
+                    Цена, ₽
+                    <input
+                      name="price"
+                      type="number"
+                      min="0"
+                      max="1000000"
+                      step="1"
+                      defaultValue={editing.price ?? ""}
+                      placeholder="Пусто — по запросу"
+                    />
+                  </label>
+                  <label>
+                    Цвет макета
+                    <input
+                      name="color"
+                      type="color"
+                      defaultValue={editing.color ?? "#baff29"}
+                    />
+                  </label>
+                </div>
+                <h3>Характеристики</h3>
+                <Ranges value={editMetrics} onChange={setEditMetrics} />
+                <button className="primary" type="submit">
+                  <Check size={18} /> Сохранить
+                </button>
+              </form>
+            )}
+            {!orders.length && !requests.length && null}
+          </div>
+        </>
       )}
     </>
   );
@@ -912,8 +1053,9 @@ export default function App() {
                 <ShoppingBag size={18} />
               </div>
               <p className="muted">
-                Цены в мини-аппе не указаны. Оставьте заявку — менеджер свяжется с вами,
-                подтвердит наличие и стоимость.
+                {formatPrice(active.price)
+                  ? `Цена: ${formatPrice(active.price)}. Итоговую стоимость и наличие подтвердит менеджер.`
+                  : "Цены в мини-аппе не указаны. Оставьте заявку — менеджер свяжется с вами, подтвердит наличие и стоимость."}
               </p>
               <button className="primary" onClick={() => setSheet({ type: "order", product: active })}>
                 <ShoppingBag size={18} /> Оформить заказ
@@ -1239,6 +1381,11 @@ export default function App() {
                         <Visual product={product} />
                         <h2>{product.name}</h2>
                       </button>
+                      {formatPrice(product.price) && (
+                        <div className="price-tag">
+                          <b>{formatPrice(product.price)}</b>
+                        </div>
+                      )}
                       {product.metrics && <Bars value={product.metrics} />}
                       {product.nicotine !== undefined && product.nicotine > 0 && (
                         <div className="nicotine">
