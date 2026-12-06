@@ -15,6 +15,53 @@
 .request-banner b { display: block; font-size: 13px; margin-bottom: 4px; }
 .request-banner p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
 
+.age-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: #08060df2;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.age-gate-card {
+  width: min(100%, 440px);
+  box-sizing: border-box;
+  padding: 30px 26px 26px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: linear-gradient(145deg, #28183d, var(--canvas));
+  box-shadow: 0 24px 80px #000b;
+  text-align: center;
+}
+.age-gate-mark {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 18px;
+  border: 2px solid var(--acid);
+  border-radius: 50%;
+  color: var(--acid);
+  font-size: 22px;
+  font-weight: 800;
+}
+.age-gate-card h1 { margin: 12px 0 12px; font-size: clamp(24px, 6vw, 32px); }
+.age-gate-card p { margin: 0 auto 22px; max-width: 360px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.age-gate-actions { display: grid; gap: 10px; }
+.age-gate-actions .primary, .age-gate-secondary { width: 100%; }
+.age-gate-secondary {
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+.age-gate-secondary:hover { color: var(--ink); border-color: var(--violet); }
+
 .channel-banner {
   display: flex;
   align-items: center;

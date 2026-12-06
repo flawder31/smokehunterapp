@@ -944,6 +944,8 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
 // ---------- приложение ----------
 export default function App() {
   const [theme, setTheme] = useSaved<"dark" | "light">("smoke-hunter-theme", "dark");
+  const [ageConfirmed, setAgeConfirmed] = useSaved<boolean>("smoke-hunter-age-confirmed", false);
+  const [ageDeclined, setAgeDeclined] = useState(false);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     const color = theme === "light" ? "#f3effa" : "#121018";
@@ -1099,6 +1101,44 @@ export default function App() {
     setRating(5);
     window.scrollTo(0, 0);
   };
+
+  if (!ageConfirmed || ageDeclined) {
+    return (
+      <div className="age-gate" role="dialog" aria-modal="true" aria-labelledby="age-gate-title">
+        <div className="age-gate-card">
+          <div className="age-gate-mark">18+</div>
+          <span className="eyebrow">SMOKE HUNTER</span>
+          <h1 id="age-gate-title">Вам уже исполнилось 18 лет?</h1>
+          {ageDeclined ? (
+            <>
+              <p>Доступ к приложению доступен только совершеннолетним пользователям.</p>
+              <button className="age-gate-secondary" onClick={() => webApp()?.close?.()}>
+                Закрыть приложение
+              </button>
+            </>
+          ) : (
+            <>
+              <p>
+                Подтвердите, что вы совершеннолетний пользователь. Вся информация в приложении
+                носит информационный характер и не является рекламой.
+              </p>
+              <div className="age-gate-actions">
+                <button
+                  className="primary"
+                  onClick={() => setAgeConfirmed(true)}
+                >
+                  Да, мне есть 18
+                </button>
+                <button className="age-gate-secondary" onClick={() => setAgeDeclined(true)}>
+                  Мне нет 18
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="app-shell">
