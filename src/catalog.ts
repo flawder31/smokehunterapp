@@ -39,6 +39,39 @@ export function formatPrice(price: number | null | undefined, currency = "RUB") 
 // Backward-compatible alias for existing UI code using the lowercase name.
 export const formatprice = formatPrice;
 
+const flavorWords: Record<string, string> = {
+  berry: "ягоды", soda: "газировка", ice: "лёд", blackcurrant: "чёрная смородина",
+  pomegranate: "гранат", cranberry: "клюква", lemon: "лимон", granatovii: "гранатовый",
+  vsplesk: "всплеск", jasmin: "жасмин", malina: "малина", juicy: "сочный", lychee: "личи",
+  kislaya: "кислая", ejevika: "ежевика", led: "лёд", kislii: "кислый",
+  vinograd: "виноград", kisloe: "кислое", yabloko: "яблоко", kiwi: "киви", ananas: "ананас",
+  persik: "персик", marakuya: "маракуйя", guava: "гуава", ledianoi: "ледяной", arbuz: "арбуз",
+  lime: "лайм", mint: "мята", limoncello: "лимончелло", passion: "маракуйя", fruit: "фрукт",
+  perechnaya: "перечная", miata: "мята", smorodina: "смородина", wild: "лесные", berries: "ягоды",
+  aksu: "аксу", ananasmarakujya: "ананас-маракуйя", apelsinovijsok: "апельсиновый сок",
+  klubnichnoemoloko: "клубничное молоко", klubnika: "клубника", banan: "банан", limonad: "лимонад",
+  oblepiha: "облепиха", tropicheskoemango: "тропическое манго", yagodnijdzhem: "ягодный джем",
+  cherry: "вишня", mango: "манго", cola: "кола", peach: "персик", grapefruit: "грейпфрут",
+  pineapple: "ананас", coconut: "кокос", watermelon: "арбуз", strawberry: "клубника",
+};
+
+export function displayProductName(name: string) {
+  return name.replace(/( — )(.*)$/u, (_full, separator: string, flavor: string) => {
+    const localized = flavor
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .split(/[ _-]+/)
+      .map((word) => flavorWords[word.toLowerCase()] ?? word)
+      .join(" ");
+    return `${separator}${localized.charAt(0).toUpperCase()}${localized.slice(1)}`;
+  });
+}
+
+export function displayProductDescription(product: Product) {
+  if (product.description) return product.description;
+  const kind = product.category === "cartridges" ? "Картридж" : "Электронная сигарета";
+  return `${kind} ${displayProductName(product.name)}. Вкус ${displayProductName(product.name).split(" — ")[1] ?? "классический"}. Уточните наличие и актуальную стоимость у менеджера.`;
+}
+
 export function isCategory(value: string): value is Category {
   return Object.prototype.hasOwnProperty.call(categories, value);
 }

@@ -34,6 +34,8 @@ import {
   categories,
   categoryIds,
   formatPrice,
+  displayProductName,
+  displayProductDescription,
   isComingSoon,
   libraryProducts,
   matchesSearch,
@@ -161,7 +163,7 @@ function Visual({ product }: { product: Product }) {
           <div className="device-body">
             <span>SH</span>
             <i />
-            <small>{product.name}</small>
+            <small>{displayProductName(product.name)}</small>
           </div>
         </div>
       ) : (
@@ -285,7 +287,7 @@ function OrderSheet({ product, onClose }: { product: Product; onClose: () => voi
         <div className="order-product">
           <span className="mini-swatch" style={{ background: product.color }} />
           <span>
-            <b>{product.name}</b>
+            <b>{displayProductName(product.name)}</b>
             <small>
               {formatPrice(product.price) ?? "Цена и наличие — по запросу"}
             </small>
@@ -904,7 +906,7 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
                     {isOpen && <div className="brand-products">
                       {brandProducts.map((product) => (
                         <button className="list-row" key={product.id} type="button" onClick={() => setEditing(product)}>
-                          <span><b>{product.name}</b><small>{formatPrice(product.price)}</small></span>
+                          <span><b>{displayProductName(product.name)}</b><small>{formatPrice(product.price)}</small></span>
                           <ChevronRight size={16} />
                         </button>
                       ))}
@@ -1127,7 +1129,7 @@ export default function App() {
                 <Heart size={20} />
               </button>
             </div>
-            <h1>{active.name}</h1>
+            <h1>{displayProductName(active.name)}</h1>
             <Visual product={active} />
 
             <section className="panel order-cta">
@@ -1162,7 +1164,7 @@ export default function App() {
                 )}
               </div>
             )}
-            {active.description && <p className="description">{active.description}</p>}
+            <p className="description">{displayProductDescription(active)}</p>
 
             <div className="section-title">
               <h2>Отзывы</h2>
@@ -1427,7 +1429,7 @@ export default function App() {
                       .sort((a, b) => a[1].localeCompare(b[1], "ru"))
                       .map(([id, name]) => (
                         <option key={id} value={id}>
-                          {name}
+                          {displayProductName(name)}
                         </option>
                       ))}
                   </select>
@@ -1462,7 +1464,7 @@ export default function App() {
                         aria-label={`Открыть ${product.name}`}
                       >
                         <Visual product={product} />
-                        <h2>{product.name}</h2>
+                        <h2>{displayProductName(product.name)}</h2>
                       </button>
                       {formatPrice(product.price) && (
                         <div className="price-tag">
