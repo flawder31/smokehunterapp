@@ -2,6 +2,8 @@
 // Run with: pnpm bot
 import { config } from "../server/config.mjs";
 import { callTelegram, sendMessage } from "../server/telegram.mjs";
+import fs from "node:fs/promises";
+import path from "node:path";
 
 const POLL_TIMEOUT = 50;
 let stopping = false;
@@ -9,22 +11,42 @@ let stopping = false;
 function keyboard() {
   return {
     inline_keyboard: [
-      [{ text: "🛍 Открыть каталог", web_app: { url: config.publicUrl } }],
-      [{ text: "🔎 Не нашли позицию", callback_data: "request" }],
+      [{ text: "🔵 ОТКРЫТЬ КАТАЛОГ", web_app: { url: config.publicUrl } }],
     ],
   };
 }
 
+async function sendWelcomeAnimation(chatId, caption) {
+  const file = path.join(config.root, "public", "welcome.gif");
+  const form = new FormData();
+  form.append("chat_id", String(chatId));
+  form.append("caption", caption);
+  form.append("parse_mode", "HTML");
+  form.append("reply_markup", JSON.stringify(keyboard()));
+  form.append("animation", new Blob([await fs.readFile(file)], { type: "image/gif" }), "welcome.gif");
+  const response = await fetch(`https://api.telegram.org/bot${config.botToken}/sendAnimation`, {
+    method: "POST",
+    body: form,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.ok) throw new Error(data.description ?? `Telegram sendAnimation failed: ${response.status}`);
+}
+
 async function welcome(chatId, firstName = "") {
   const name = firstName ? `, ${String(firstName).replace(/[<>]/g, "")}` : "";
-  return sendMessage(
-    chatId,
+  const caption =
     `🚬 <b>SMOKE HUNTER</b>${name}!\n\n` +
       "Каталог электронных сигарет и картриджей в одном месте.\n" +
       "Выберите нужную позицию в приложении и отправьте заявку менеджеру.\n\n" +
-      "<i>Цены и наличие подтверждает менеджер. Только 18+.</i>",
-    { reply_markup: keyboard() },
-  );
+      "<i>Цены и наличие подтверждает менеджер. Только 18+.</i>\n\n" +
+      "<i>Вся информация в приложении носит информационный характер и не является рекламой. " +
+      "Мы не реализуем никотиносодержащую продукцию и устройства для её потребления дистанционно.</i>";
+  try {
+    return await sendWelcomeAnimation(chatId, caption);
+  } catch (error) {
+    console.error(`[bot] GIF не отправлен: ${error.message}`);
+    return sendMessage(chatId, caption, { reply_markup: keyboard() });
+  }
 }
 
 async function handleUpdate(update) {
@@ -34,19 +56,6 @@ async function handleUpdate(update) {
       await welcome(update.message.chat.id, update.message.from?.first_name);
     }
     return;
-  }
-  if (update.callback_query?.data === "request") {
-    await callTelegram("answerCallbackQuery", {
-      callback_query_id: update.callback_query.id,
-      text: "Откройте каталог и нажмите «Отправить запрос».",
-      show_alert: false,
-    });
-    if (update.callback_query.message) {
-      await welcome(
-        update.callback_query.message.chat.id,
-        update.callback_query.from?.first_name,
-      );
-    }
   }
 }
 
