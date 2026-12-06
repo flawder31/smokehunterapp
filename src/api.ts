@@ -141,12 +141,27 @@ export const api = {
       description: string;
       nicotine: number;
       color: string;
+      price?: number | null; // <-- ДОБАВЛЕНО
       metrics?: Metrics;
     }) =>
       request<{ ok: true; product: Product }>("/api/admin/products", {
         method: "POST",
         body: JSON.stringify(body),
       }),
+    updateProduct: (id: string, body: Partial<{
+      name: string;
+      brand: string;
+      category: string;
+      description: string;
+      nicotine: number;
+      color: string;
+      price: number | null; // <-- ДОБАВЛЕНО
+      metrics: Metrics;
+    }>) =>
+      request<{ ok: true; product: Product }>(`/api/admin/products/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }), // <-- ДОБАВЛЕНО
     deleteProduct: (id: string) =>
       request<{ ok: true }>(`/api/admin/products/${encodeURIComponent(id)}`, { method: "DELETE" }),
   },

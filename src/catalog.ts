@@ -21,6 +21,7 @@ export type Product = {
   color?: string;
   image?: string | null;
   keywords?: string;
+  price?: number | null;
 };
 
 export function isCategory(value: string): value is Category {

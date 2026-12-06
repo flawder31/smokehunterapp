@@ -110,6 +110,18 @@ function numberInRange(value, min, max, field, fallback) {
   return parsed;
 }
 
+function priceFrom(value, { required = false } = {}) {
+  if (value === undefined || value === null || value === "") {
+    if (required) throw new HttpError(400, "Поле «Цена» обязательно");
+    return null;
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1000000) {
+    throw new HttpError(400, "Поле «Цена» должно быть от 0 до 1 000 000");
+  }
+  return Math.round(parsed * 100) / 100;
+}
+
 function clientIp(req) {
   if (config.trustProxy) {
     const forwarded = String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim();
@@ -361,6 +373,7 @@ route("POST", /^\/api\/admin\/products$/, async (req) => {
   const nicotine = numberInRange(body.nicotine, 0, 100, "Никотин", 0);
   const color = /^#[0-9a-fA-F]{6}$/.test(String(body.color ?? "")) ? body.color : "#baff29";
   const metrics = metricsFrom(body.metrics);
+  const price = priceFrom(body.price);
 
   const product = store.addProduct({
     id: shortId("CP"),
@@ -371,11 +384,42 @@ route("POST", /^\/api\/admin\/products$/, async (req) => {
     nicotine,
     color,
     metrics,
+    price,
     image: null,
     custom: true,
     createdAt: new Date().toISOString(),
   });
 
+  return { ok: true, product };
+});
+
+route("PATCH", /^\/api\/admin\/products\/([^/]+)$/, async (req, _url, match) => {
+  requireAdmin(req);
+  const body = await readBody(req);
+  const patch = {};
+
+  if (body.name !== undefined) patch.name = text(body.name, 80, "Название", { required: true });
+  if (body.brand !== undefined) patch.brand = text(body.brand, 60, "Бренд", { required: true });
+  if (body.description !== undefined) patch.description = text(body.description, 1000, "Описание");
+  if (body.nicotine !== undefined) {
+    patch.nicotine = numberInRange(body.nicotine, 0, 100, "Никотин", 0);
+  }
+  if (body.color !== undefined) {
+    patch.color = /^#[0-9a-fA-F]{6}$/.test(String(body.color)) ? body.color : "#baff29";
+  }
+  if (body.metrics !== undefined) patch.metrics = metricsFrom(body.metrics);
+  if (body.price !== undefined) patch.price = priceFrom(body.price);
+  if (body.category !== undefined) {
+    const category = text(body.category, 20, "Категория", { required: true });
+    if (!isCategory(category)) throw new HttpError(400, "Неизвестная категория");
+    if (isComingSoon(category)) throw new HttpError(400, "Раздел пока закрыт");
+    patch.category = category;
+  }
+
+  if (!Object.keys(patch).length) throw new HttpError(400, "Нет полей для обновления");
+
+  const product = store.updateProduct(safeDecode(match[1]), patch);
+  if (!product) throw new HttpError(404, "Товар не найден");
   return { ok: true, product };
 });
 
