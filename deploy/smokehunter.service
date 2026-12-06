@@ -1,0 +1,21 @@
+[Unit]
+Description=SMOKE HUNTER — API + Telegram Mini App
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=smokehunter
+Group=smokehunter
+WorkingDirectory=/opt/smokehunter
+EnvironmentFile=/opt/smokehunter/.env
+ExecStart=/usr/bin/node server/index.mjs
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=10
+StandardOutput=append:/var/log/smokehunter.log
+StandardError=append:/var/log/smokehunter.log
+
+[Install]
+WantedBy=multi-user.target

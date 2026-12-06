@@ -1,0 +1,29 @@
+# Nginx: реверс-прокси для мини-аппа.
+# 1) Замените smokehunter.gleeze.com на свой домен.
+# 2) Положите файл в /etc/nginx/sites-available/smokehunter
+# 3) ln -s /etc/nginx/sites-available/smokehunter /etc/nginx/sites-enabled/
+# 4) nginx -t && systemctl reload nginx
+# 5) sudo certbot --nginx -d smokehunter.gleeze.com
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name smokehunter.gleeze.com;
+
+    client_max_body_size 1m;
+
+    # ACME-challenge для Let's Encrypt
+    location /.well-known/acme-challenge/ {
+        root /var/www/html;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 30s;
+    }
+}
