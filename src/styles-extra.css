@@ -50,6 +50,21 @@
 }
 .age-gate-card h1 { margin: 12px 0 12px; font-size: clamp(24px, 6vw, 32px); }
 .age-gate-card p { margin: 0 auto 22px; max-width: 360px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.age-gate-warning {
+  margin: 16px 0 18px;
+  padding: 14px;
+  border: 1px solid #d5a94a66;
+  border-radius: 10px;
+  background: #d5a94a12;
+  text-align: left;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.age-gate-warning > b { display: block; margin-bottom: 8px; color: #f0ca6c; font-size: 14px; }
+.age-gate-warning p { max-width: none; margin: 0 0 9px; font-size: 11px; }
+.age-gate-warning p:last-child { margin-bottom: 0; }
+.age-gate-warning ul { display: grid; gap: 7px; margin: 0 0 10px; padding-left: 18px; }
 .age-gate-actions { display: grid; gap: 10px; }
 .age-gate-actions .primary, .age-gate-secondary { width: 100%; }
 .age-gate-secondary {
