@@ -8,11 +8,14 @@ import path from "node:path";
 const POLL_TIMEOUT = 50;
 let stopping = false;
 
-function keyboard() {
+function replyKeyboard() {
   return {
-    inline_keyboard: [
+    keyboard: [
       [{ text: "🔵 ОТКРЫТЬ КАТАЛОГ", web_app: { url: config.publicUrl } }],
     ],
+    resize_keyboard: true,
+    is_persistent: true,
+    one_time_keyboard: false,
   };
 }
 
@@ -22,7 +25,7 @@ async function sendWelcomeAnimation(chatId, caption) {
   form.append("chat_id", String(chatId));
   form.append("caption", caption);
   form.append("parse_mode", "HTML");
-  form.append("reply_markup", JSON.stringify(keyboard()));
+  form.append("reply_markup", JSON.stringify(replyKeyboard()));
   form.append("animation", new Blob([await fs.readFile(file)], { type: "image/gif" }), "welcome.gif");
   const response = await fetch(`https://api.telegram.org/bot${config.botToken}/sendAnimation`, {
     method: "POST",
@@ -45,7 +48,7 @@ async function welcome(chatId, firstName = "") {
     return await sendWelcomeAnimation(chatId, caption);
   } catch (error) {
     console.error(`[bot] GIF не отправлен: ${error.message}`);
-    return sendMessage(chatId, caption, { reply_markup: keyboard() });
+    return sendMessage(chatId, caption, { reply_markup: replyKeyboard() });
   }
 }
 
@@ -64,6 +67,9 @@ async function main() {
   if (!config.publicUrl) throw new Error("PUBLIC_URL не задан в .env");
   const me = await callTelegram("getMe");
   await callTelegram("deleteWebhook", { drop_pending_updates: false });
+  await callTelegram("setChatMenuButton", {
+    menu_button: { type: "web_app", text: "Открыть каталог", web_app: { url: config.publicUrl } },
+  });
   console.log(`[bot] @${me.username} запущен; Mini App: ${config.publicUrl}`);
 
   let offset = 0;
