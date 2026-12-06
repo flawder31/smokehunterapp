@@ -19,6 +19,14 @@ function replyKeyboard() {
   };
 }
 
+function inlineKeyboard() {
+  return {
+    inline_keyboard: [
+      [{ text: "🔵 ОТКРЫТЬ КАТАЛОГ", web_app: { url: config.publicUrl } }],
+    ],
+  };
+}
+
 async function sendWelcomeAnimation(chatId, caption) {
   const file = path.join(config.root, "public", "welcome.gif");
   const form = new FormData();
@@ -46,23 +54,29 @@ async function welcome(chatId, firstName = "") {
   try {
     await sendWelcomeAnimation(chatId, caption);
     // Отдельное сообщение гарантирует отображение ссылки и постоянной клавиатуры.
-    return await sendMessage(
+    await sendMessage(
       chatId,
       "📣 <b>Подпишитесь на наш Telegram-канал</b>\n" +
         "<a href=\"https://t.me/smokehunter77\">Новости, новинки и обновления ассортимента</a>\n\n" +
-        "Нажмите кнопку ниже, чтобы открыть приложение:",
+        "Откройте приложение кнопкой прямо в сообщении:",
       {
-      reply_markup: replyKeyboard(),
+        reply_markup: inlineKeyboard(),
       },
     );
+    return sendMessage(chatId, "Или используйте постоянную кнопку внизу:", {
+      reply_markup: replyKeyboard(),
+    });
   } catch (error) {
     console.error(`[bot] GIF не отправлен: ${error.message}`);
-    return sendMessage(
+    await sendMessage(
       chatId,
       `${caption}\n\n📣 <b>Подпишитесь на наш Telegram-канал</b>\n` +
         `<a href="https://t.me/smokehunter77">Новости, новинки и обновления ассортимента</a>`,
-      { reply_markup: replyKeyboard() },
+      { reply_markup: inlineKeyboard() },
     );
+    return sendMessage(chatId, "Или используйте постоянную кнопку внизу:", {
+      reply_markup: replyKeyboard(),
+    });
   }
 }
 
