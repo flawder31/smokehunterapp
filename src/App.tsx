@@ -9,8 +9,10 @@ import {
   Circle,
   ClipboardList,
   Clock,
+  Copy,
   Droplet,
   ExternalLink,
+  Gift,
   Heart,
   LayoutGrid,
   MessageSquare,
@@ -51,6 +53,8 @@ import {
   ApiError,
   type AdminOrder,
   type AdminRequest,
+  type AdminUser,
+  type ReferralInfo,
   type ApiUser,
   type OrderRecord,
   type ReviewRecord,
@@ -58,7 +62,7 @@ import {
 import { haptic, inTelegram, webApp } from "./telegram";
 
 type Screen = "catalog" | "favorites" | "profile" | "admin";
-type Sheet = { type: "order"; product: Product } | { type: "request" } | null;
+type Sheet = { type: "order"; product: Product; referral?: ReferralInfo | null } | { type: "request" } | null;
 
 const labels: [keyof Metrics, string][] = [
   ["strength", "Крепость"],
@@ -229,13 +233,34 @@ function SheetShell({
   );
 }
 
-function OrderSheet({ product, onClose }: { product: Product; onClose: () => void }) {
+function OrderSheet({ product, onClose, referral }: { product: Product; onClose: () => void; referral: ReferralInfo | null }) {
   const [quantity, setQuantity] = useState(1);
   const [contact, setContact] = useState("");
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [orderId, setOrderId] = useState("");
+  const [referralCode, setReferralCode] = useState("");
+  const [referralDiscount, setReferralDiscount] = useState(0);
+  const [applyingReferral, setApplyingReferral] = useState(false);
+
+  const applyReferral = async () => {
+    if (!referralCode.trim() || applyingReferral) return;
+    setApplyingReferral(true);
+    setError("");
+    try {
+      const result = await api.applyReferral(referralCode.trim());
+      setReferralDiscount(result.discount);
+      setReferralCode(result.referralCode);
+      setError("");
+      haptic("success");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Не удалось применить реферальный код");
+      haptic("error");
+    } finally {
+      setApplyingReferral(false);
+    }
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -248,6 +273,7 @@ function OrderSheet({ product, onClose }: { product: Product; onClose: () => voi
         quantity,
         contact: contact.trim() || undefined,
         comment: comment.trim() || undefined,
+        referralCode: referralDiscount > 0 ? referralCode : undefined,
       });
       setOrderId(result.order.id);
       haptic("success");
@@ -315,6 +341,49 @@ function OrderSheet({ product, onClose }: { product: Product; onClose: () => voi
             </button>
           </div>
         </div>
+
+        {referral && referral.availableBonus > 0 && (
+          <div className="referral-discount-section">
+            <h3>Реферальная скидка</h3>
+            <p className="muted">
+              Доступно: <b>{referral.availableBonus} ₽</b> (макс. {referral.maxDiscount} ₽ за заказ)
+            </p>
+            <div className="referral-input-group">
+              <input
+                type="text"
+                value={referralCode}
+                onChange={(event) => setReferralCode(event.target.value)}
+                placeholder="Введите реферальный код друга"
+                disabled={referralDiscount > 0 || applyingReferral}
+              />
+              {referralDiscount > 0 ? (
+                <div className="referral-applied">
+                  <span>Применено: <b>-{referralDiscount} ₽</b></span>
+                  <button
+                    type="button"
+                    className="ghost small"
+                    onClick={() => {
+                      setReferralCode("");
+                      setReferralDiscount(0);
+                    }}
+                  >
+                    Убрать
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="primary small"
+                  onClick={applyReferral}
+                  disabled={applyingReferral || !referralCode.trim()}
+                >
+                  {applyingReferral ? "Применяем…" : "Применить"}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         <label>
           Контакт для связи
           <input
@@ -438,7 +507,13 @@ function RequestSheet({ onClose }: { onClose: () => void }) {
 
 // ---------- админ ----------
 function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
-  const [tab, setTab] = useState<"orders" | "requests" | "products">("orders");
+  const [tab, setTab] = useState<"orders" | "requests" | "products" | "users">("orders");
+  const [userSearch, setUserSearch] = useState("");
+  const [userPage, setUserPage] = useState(1);
+  const [userDetail, setUserDetail] = useState<AdminUser | null>(null);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [usersTotal, setUsersTotal] = useState(0);
+  const [usersLoading, setUsersLoading] = useState(false);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [requests, setRequests] = useState<AdminRequest[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -452,6 +527,8 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
   const [productBrand, setProductBrand] = useState("");
   const [productPage, setProductPage] = useState(1);
   const [openBrands, setOpenBrands] = useState<string[]>([]);
+
+  const usersPerPage = 30;
 
   const productBrands = useMemo(
     () => [...new Set(products.map((product) => product.brand))].sort((a, b) => a.localeCompare(b, "ru")),
@@ -493,9 +570,30 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
     }
   };
 
+  const loadUsers = async (page = 1) => {
+    setUsersLoading(true);
+    setError("");
+    try {
+      const result = await api.admin.users(userSearch, usersPerPage, (page - 1) * usersPerPage);
+      setUsers(result.users);
+      setUsersTotal(result.total);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Не удалось загрузить пользователей");
+    } finally {
+      setUsersLoading(false);
+    }
+  };
+
   useEffect(() => {
     void load();
   }, []);
+
+  useEffect(() => {
+    if (tab === "users") {
+      setUserPage(1);
+      void loadUsers(1);
+    }
+  }, [tab, userSearch]);
 
   useEffect(() => {
     if (editing) {
@@ -571,6 +669,7 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
             ["orders", "Заказы", ClipboardList],
             ["requests", "Заявки", MessageSquare],
             ["products", "Карточки", Package],
+            ["users", "Пользователи", UserRound],
           ] as const
         ).map(([id, title, Icon]) => (
           <button
@@ -631,6 +730,36 @@ function AdminPanel({ onCatalogChange }: { onCatalogChange: () => void }) {
             </article>
           ))}
         </div>
+      )}
+
+      {tab === "users" && (
+        <section className="admin-list">
+          <label className="search">
+            <Search size={18} />
+            <input aria-label="Поиск пользователей" placeholder="Имя, username или Telegram ID"
+              value={userSearch} onChange={(event) => setUserSearch(event.target.value)} />
+          </label>
+          <p className="muted">Пользователи с обращениями. История основана на загруженных заявках.</p>
+          {[...new Set(requests.map((request) => request.userId))].map((id) => {
+            const history = requests.filter((request) => request.userId === id);
+            const person = history[0];
+            if (!normalizeSearch(`${person.userName} ${person.username} ${id}`).includes(normalizeSearch(userSearch))) return null;
+            return (
+              <article className="admin-row" key={id}>
+                <b>{person.userName || "Пользователь"}</b>
+                <small>{person.username ? `@${person.username} · ` : ""}ID {id}</small>
+                <p className="muted">Обращений: {history.length} · Новых: {history.filter((item) => item.status === "new").length} · Завершено: {history.filter((item) => item.status === "done").length}</p>
+                <details>
+                  <summary>История обращений</summary>
+                  {history.map((item) => <div className="admin-row" key={item.id}>
+                    <small>{item.createdAtLabel}</small><p>{item.message}</p><StatusPill status={item.status} />
+                  </div>)}
+                </details>
+              </article>
+            );
+          })}
+          {!requests.length && !loading && <p className="notice">Пользователей с обращениями пока нет.</p>}
+        </section>
       )}
 
       {tab === "requests" && (
@@ -972,6 +1101,9 @@ export default function App() {
   const [metrics, setMetrics] = useState<Metrics>({ strength: 5, sweetness: 5, cold: 5 });
   const [rating, setRating] = useState(5);
   const [reviewSending, setReviewSending] = useState(false);
+  const [referral, setReferral] = useState<ReferralInfo | null>(null);
+  const [referralLoading, setReferralLoading] = useState(false);
+  const [showReferralLink, setShowReferralLink] = useState(false);
 
   const loadCatalog = async () => {
     try {
@@ -989,6 +1121,29 @@ export default function App() {
       .then((result) => setUser(result.user))
       .catch(() => setUser(null));
   }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setReferral(null);
+      return;
+    }
+    setReferralLoading(true);
+    api
+      .referral()
+      .then((result) => {
+        setReferral({
+          referralCode: result.referralCode,
+          referralLink: result.referralLink,
+          availableBonus: result.availableBonus,
+          usedBonus: result.usedBonus,
+          referredCount: result.referredCount,
+          maxBonuses: result.maxBonuses,
+          maxDiscount: result.maxDiscount,
+        });
+      })
+      .catch(() => setReferral(null))
+      .finally(() => setReferralLoading(false));
+  }, [user]);
 
   useEffect(() => {
     const app = webApp();
@@ -1223,7 +1378,7 @@ export default function App() {
                   ? `Цена: ${formatPrice(active.price)}. Итоговую стоимость и наличие подтвердит менеджер.`
                   : "Цены в мини-аппе не указаны. Оставьте заявку — менеджер свяжется с вами, подтвердит наличие и стоимость."}
               </p>
-              <button className="primary" onClick={() => setSheet({ type: "order", product: active })}>
+              <button className="primary" onClick={() => setSheet({ type: "order", product: active, referral })}>
                 <ShoppingBag size={18} /> Оформить заказ
               </button>
               <button className="ghost" onClick={() => setSheet({ type: "request" })}>
@@ -1395,6 +1550,67 @@ export default function App() {
                 </span>
                 <ChevronRight size={18} />
               </button>
+            )}
+
+            {/* Реферальная система */}
+            {referral && (
+              <section className="panel referral-panel">
+                <div className="section-title">
+                  <h2>Реферальная программа</h2>
+                  <Gift size={18} />
+                </div>
+                <p className="muted">
+                  Пригласите друга — получите <b>100 ₽</b> на следующий заказ после его первой покупки.
+                  Максимум <b>{referral.maxDiscount} ₽</b> за раз ({referral.maxBonuses} бонусов).
+                </p>
+                
+                <div className="referral-stats">
+                  <div className="referral-stat">
+                    <span className="referral-stat-value">{referral.referredCount}</span>
+                    <span className="referral-stat-label">Приглашено</span>
+                  </div>
+                  <div className="referral-stat">
+                    <span className="referral-stat-value">{referral.availableBonus} ₽</span>
+                    <span className="referral-stat-label">Доступно</span>
+                  </div>
+                  <div className="referral-stat">
+                    <span className="referral-stat-value">{referral.usedBonus} ₽</span>
+                    <span className="referral-stat-label">Использовано</span>
+                  </div>
+                </div>
+
+                {referral.referralLink && (
+                  <div className="referral-link">
+                    <input
+                      type="text"
+                      readOnly
+                      value={referral.referralLink}
+                      className={showReferralLink ? "visible" : ""}
+                    />
+                    <div className="referral-link-actions">
+                      <button
+                        className="primary"
+                        onClick={() => {
+                          setShowReferralLink(true);
+                          if (!referral.referralLink) return;
+                          navigator.clipboard.writeText(referral.referralLink).then(() => {
+                            setToast("Ссылка скопирована");
+                            setTimeout(() => setShowReferralLink(false), 2000);
+                          });
+                        }}
+                      >
+                        <Copy size={16} /> {showReferralLink ? "Скопировано!" : "Копировать ссылку"}
+                      </button>
+                      <button
+                        className="ghost"
+                        onClick={() => setShowReferralLink(!showReferralLink)}
+                      >
+                        <ExternalLink size={16} /> Открыть
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
             )}
 
             <div className="section-title">
@@ -1578,7 +1794,7 @@ export default function App() {
                       )}
                       <button
                         className="card-order"
-                        onClick={() => setSheet({ type: "order", product })}
+                        onClick={() => setSheet({ type: "order", product, referral })}
                       >
                         <ShoppingBag size={15} /> Заказать
                       </button>
@@ -1665,7 +1881,7 @@ export default function App() {
       </nav>
 
       {sheet?.type === "order" && (
-        <OrderSheet product={sheet.product} onClose={() => setSheet(null)} />
+        <OrderSheet product={sheet.product} onClose={() => setSheet(null)} referral={sheet.referral ?? referral} />
       )}
       {sheet?.type === "request" && <RequestSheet onClose={() => setSheet(null)} />}
 

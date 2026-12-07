@@ -18,6 +18,9 @@ import {
 } from "./telegram.mjs";
 
 const store = new Store();
+const REFERRAL_BONUS_AMOUNT = 100;
+const MAX_REFERRAL_BONUSES = 5;
+const MAX_REFERRAL_DISCOUNT = 500;
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -224,6 +227,45 @@ route("POST", /^\/api\/orders$/, async (req) => {
   const comment = text(body.comment, 1000, "Комментарий");
   const contact = text(body.contact, 120, "Контакт");
 
+  // Реферальный код при оформлении заказа
+  let referralCode = null;
+  let referralDiscount = 0;
+  let usedBonuses = [];
+
+  if (body.referralCode) {
+    const referrer = store.getUserByReferralCode(body.referralCode);
+    if (referrer && Number(referrer.id) !== Number(user.id)) {
+      referralCode = body.referralCode;
+      // Проверяем доступные бонусы
+      const available = store.getAvailableBonusAmount(referrer.id);
+      if (available > 0) {
+        referralDiscount = Math.min(available, MAX_REFERRAL_DISCOUNT);
+        // Бонусы будут списаны только при подтверждении заказа менеджером
+        // Пока просто сохраняем код и сумму скидки
+      }
+    }
+  }
+
+  // Если пользователь пришёл по реферальной ссылке и у него ещё нет реферера — закрепляем
+  const currentUser = store.getUser(user.id);
+  if (!currentUser) {
+    store.upsertUser({
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      username: user.username,
+      referralCode: body.startParam?.startsWith("ref_") ? body.startParam : undefined,
+    });
+  } else if (!currentUser.referrerId && body.startParam?.startsWith("ref_")) {
+    const referrer = store.getUserByReferralCode(body.startParam);
+    if (referrer && Number(referrer.id) !== Number(user.id)) {
+      store.upsertUser({
+        ...currentUser,
+        referrerId: referrer.id,
+      });
+    }
+  }
+
   const order = store.addOrder({
     id: String(Math.max(0, ...store.data.orders.map((item) => Number(item.number ?? item.id)).filter(Number.isFinite)) + 1),
     userId: user.id,
@@ -234,13 +276,15 @@ route("POST", /^\/api\/orders$/, async (req) => {
     quantity,
     comment,
     contact,
+    referralCode,
+    referralDiscount,
   });
 
   enqueueTelegram(async () => {
     await notifyAdmins(formatOrderCard(order), { ...orderKeyboard() });
   });
 
-  return { ok: true, order: { id: order.id, number: order.number, status: order.status, createdAt: order.createdAt } };
+  return { ok: true, order: { id: order.id, number: order.number, status: order.status, createdAt: order.createdAt, referralDiscount } };
 });
 
 route("GET", /^\/api\/orders\/mine$/, (req) => {
@@ -334,8 +378,62 @@ route("PATCH", /^\/api\/admin\/orders\/([^/]+)$/, async (req, _url, match) => {
   const status = text(body.status, 20, "Статус", { required: true });
   const allowed = ["new", "confirmed", "delivered", "canceled"];
   if (!allowed.includes(status)) throw new HttpError(400, `Недопустимый статус: ${status}`);
-  const order = store.updateOrder(safeDecode(match[1]), { status });
+  
+  const orderId = safeDecode(match[1]);
+  const oldOrder = store.getOrder(orderId);
+  if (!oldOrder) throw new HttpError(404, "Заказ не найден");
+  
+  const order = store.updateOrder(orderId, { status });
   if (!order) throw new HttpError(404, "Заказ не найден");
+
+  // Обработка реферальных бонусов при смене статуса
+  if (status === "delivered" && oldOrder.status !== "delivered") {
+    // Заказ завершён — начисляем бонус рефереру, если это первый заказ реферала
+    const bonus = store.creditReferralBonus(order.userId, order.id);
+    if (bonus) {
+      const referrer = store.getUser(bonus.referrerId);
+      if (referrer) {
+        enqueueTelegram(async () => {
+          const text = `🎁 <b>Реферальный бонус начислен!</b>\n\n` +
+            `Вам начислено <b>${bonus.amount} ₽</b> за покупку друга @${order.username || order.userId}.\n` +
+            `Бонус можно использовать на следующем заказе (макс. ${MAX_REFERRAL_DISCOUNT} ₽ за раз).`;
+          await notifyAdmins(text, { ...orderKeyboard() });
+        });
+      }
+    }
+    
+    // Обновляем статистику пользователя
+    const user = store.getUser(order.userId);
+    if (user) {
+      store.upsertUser({
+        ...user,
+        totalOrders: (user.totalOrders ?? 0) + 1,
+        lastOrderAt: new Date().toISOString(),
+        firstOrderAt: user.firstOrderAt ?? new Date().toISOString(),
+      });
+    }
+  }
+
+  if (status === "canceled" && oldOrder.status !== "canceled") {
+    // Заказ отменён — отменяем реферальный бонус, если он был
+    store.cancelReferralBonus(order.userId, order.id);
+    
+    // Если использовалась реферальная скидка — возвращаем бонусы в credited
+    if (oldOrder.referralDiscount > 0) {
+      const usedBonuses = store.data.referralBonuses.filter(
+        (b) => b.usedOrderId === order.id && b.status === "used"
+      );
+      for (const bonus of usedBonuses) {
+        store.updateReferralBonus(bonus.id, { status: "credited", usedAt: null, usedOrderId: null, usedAmount: null });
+      }
+    }
+  }
+
+  // Если заказ подтверждён и была реферальная скидка — списываем бонусы
+  if (status === "confirmed" && oldOrder.referralDiscount > 0 && oldOrder.status !== "confirmed") {
+    store.useReferralBonuses(order.referralCode ? store.getUserByReferralCode(order.referralCode)?.id : null, order.id, order.referralDiscount);
+  }
+
   return { ok: true, order };
 });
 
@@ -446,6 +544,151 @@ route("DELETE", /^\/api\/admin\/products\/([^/]+)$/, (req, _url, match) => {
   const removed = store.deleteProduct(safeDecode(match[1]));
   if (!removed) throw new HttpError(404, "Товар не найден");
   return { ok: true };
+});
+
+// ---------- реферальная система ----------
+route("GET", /^\/api\/me\/referral$/, (req) => {
+  const user = authenticate(req);
+  const dbUser = store.getUser(user.id);
+  if (!dbUser) {
+    return { ok: true, referralCode: null, availableBonus: 0, usedBonus: 0, referredCount: 0 };
+  }
+  return {
+    ok: true,
+    referralCode: dbUser.referralCode,
+    referralLink: config.botUsername ? `https://t.me/${config.botUsername}?start=${dbUser.referralCode}` : null,
+    availableBonus: store.getAvailableBonusAmount(dbUser.id),
+    usedBonus: store.getUsedBonusAmount(dbUser.id),
+    referredCount: dbUser.referredCount ?? 0,
+    maxBonuses: MAX_REFERRAL_BONUSES,
+    maxDiscount: MAX_REFERRAL_DISCOUNT,
+  };
+});
+
+// Применить реферальную скидку к заказу (вызывается при оформлении заказа)
+route("POST", /^\/api\/orders\/apply-referral$/, async (req) => {
+  const user = authenticate(req);
+  const body = await readBody(req);
+  const referralCode = text(body.referralCode, 50, "Реферальный код");
+  
+  if (!referralCode) throw new HttpError(400, "Реферальный код не указан");
+  
+  const referrer = store.getUserByReferralCode(referralCode);
+  if (!referrer) throw new HttpError(404, "Реферальный код не найден");
+  if (Number(referrer.id) === Number(user.id)) throw new HttpError(400, "Нельзя использовать свой реферальный код");
+  
+  const available = store.getAvailableBonusAmount(referrer.id);
+  if (available <= 0) throw new HttpError(400, "У реферера нет доступных бонусов");
+  
+  const discount = Math.min(available, MAX_REFERRAL_DISCOUNT);
+  
+  return { ok: true, referralCode, discount, referrerName: referrer.firstName };
+});
+
+// ---------- админ: пользователи ----------
+route("GET", /^\/api\/admin\/users$/, (req, url) => {
+  requireAdmin(req);
+  const search = url.searchParams.get("search") ?? "";
+  const limit = Number(url.searchParams.get("limit") ?? "50");
+  const offset = Number(url.searchParams.get("offset") ?? "0");
+  
+  const users = store.listUsers({ search, limit, offset });
+  const total = store.countUsers({ search });
+  
+  const usersWithStats = users.map((user) => {
+    const orders = store.data.orders.filter((o) => Number(o.userId) === Number(user.id));
+    const deliveredOrders = orders.filter((o) => o.status === "delivered");
+    const totalSpent = deliveredOrders.reduce((sum, o) => sum + (o.totalAmount ?? 0), 0);
+    const referralBonuses = store.data.referralBonuses.filter((b) => Number(b.referrerId) === Number(user.id));
+    const availableBonus = referralBonuses.filter((b) => b.status === "credited").reduce((sum, b) => sum + (b.amount ?? 100), 0);
+    const usedBonus = referralBonuses.filter((b) => b.status === "used").reduce((sum, b) => sum + (b.amount ?? 100), 0);
+    const pendingBonus = referralBonuses.filter((b) => b.status === "pending").length;
+    const referredUsers = store.data.users.filter((u) => Number(u.referrerId) === Number(user.id));
+    
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      username: user.username,
+      referralCode: user.referralCode,
+      referrerId: user.referrerId,
+      referredCount: referredUsers.length,
+      totalOrders: orders.length,
+      deliveredOrders: deliveredOrders.length,
+      totalSpent,
+      firstOrderAt: user.firstOrderAt,
+      lastOrderAt: user.lastOrderAt,
+      availableBonus,
+      usedBonus,
+      pendingBonus,
+      createdAt: user.createdAt,
+      createdAtLabel: store.data.users.find(u => u.id === user.id)?.createdAt ? nowLabel(new Date(user.createdAt)) : "",
+    };
+  });
+  
+  return { ok: true, users: usersWithStats, total };
+});
+
+route("GET", /^\/api\/admin\/users\/([^/]+)$/, (req, _url, match) => {
+  requireAdmin(req);
+  const userId = Number(safeDecode(match[1]));
+  const user = store.getUser(userId);
+  if (!user) throw new HttpError(404, "Пользователь не найден");
+  
+  const orders = store.data.orders.filter((o) => Number(o.userId) === userId);
+  const requests = store.data.requests.filter((r) => Number(r.userId) === userId);
+  const reviews = store.data.reviews.filter((r) => Number(r.userId) === userId);
+  const referralBonuses = store.data.referralBonuses.filter((b) => Number(b.referrerId) === userId);
+  const referredUsers = store.data.users.filter((u) => Number(u.referrerId) === userId);
+  
+  return {
+    ok: true,
+    user: {
+      ...user,
+      orders: orders.map((o) => ({
+        id: o.id,
+        number: o.number,
+        productName: o.productName,
+        quantity: o.quantity,
+        status: o.status,
+        referralCode: o.referralCode,
+        referralDiscount: o.referralDiscount,
+        createdAt: o.createdAt,
+        createdAtLabel: o.createdAtLabel,
+      })),
+      requests: requests.map((r) => ({
+        id: r.id,
+        message: r.message,
+        status: r.status,
+        createdAt: r.createdAt,
+        createdAtLabel: r.createdAtLabel,
+      })),
+      reviews: reviews.map((r) => ({
+        id: r.id,
+        productId: r.productId,
+        rating: r.rating,
+        createdAt: r.createdAt,
+      })),
+      referralBonuses: referralBonuses.map((b) => ({
+        id: b.id,
+        referredUserId: b.referredUserId,
+        amount: b.amount,
+        status: b.status,
+        orderId: b.orderId,
+        createdAt: b.createdAt,
+        creditedAt: b.creditedAt,
+        usedAt: b.usedAt,
+      })),
+      referredUsers: referredUsers.map((u) => ({
+        id: u.id,
+        firstName: u.firstName,
+        lastName: u.lastName,
+        username: u.username,
+        totalOrders: store.data.orders.filter((o) => Number(o.userId) === Number(u.id)).length,
+        createdAt: u.createdAt,
+      })),
+    },
+  };
 });
 
 // ---------- статика ----------
