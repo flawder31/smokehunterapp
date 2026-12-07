@@ -115,6 +115,7 @@ export function formatOrderCard(order) {
   ];
   if (order.contact) rows.push(`Контакт: ${escapeHtml(order.contact)}`);
   if (order.comment) rows.push(`Комментарий: ${escapeHtml(order.comment)}`);
+  if (order.referralDiscount > 0) rows.push(`🎁 Реферальная скидка: <b>${order.referralDiscount} ₽</b> (код: ${escapeHtml(order.referralCode || "—")})`);
   rows.push("</blockquote>");
   rows.push(footer(order));
   return rows.join("\n");

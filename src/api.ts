@@ -13,6 +13,7 @@ export type OrderRecord = {
   status: string;
   createdAt: string;
   createdAtLabel: string;
+  referralDiscount?: number;
 };
 
 export type ReviewRecord = {
@@ -36,6 +37,8 @@ export type AdminOrder = OrderRecord & {
   comment?: string;
   contact?: string;
   updatedAt: string;
+  referralCode?: string;
+  referralDiscount?: number;
 };
 
 export type AdminRequest = {
@@ -48,6 +51,63 @@ export type AdminRequest = {
   status: string;
   createdAt: string;
   createdAtLabel: string;
+};
+
+export type ReferralInfo = {
+  referralCode: string | null;
+  referralLink: string | null;
+  availableBonus: number;
+  usedBonus: number;
+  referredCount: number;
+  maxBonuses: number;
+  maxDiscount: number;
+};
+
+export type AdminUser = {
+  id: number;
+  firstName: string;
+  lastName: string;
+  username: string;
+  referralCode: string;
+  referrerId: number | null;
+  referredCount: number;
+  totalOrders: number;
+  deliveredOrders: number;
+  totalSpent: number;
+  firstOrderAt: string | null;
+  lastOrderAt: string | null;
+  availableBonus: number;
+  usedBonus: number;
+  pendingBonus: number;
+  createdAt: string;
+  createdAtLabel: string;
+  orders: AdminOrder[];
+  requests: AdminRequest[];
+  reviews: ReviewRecord[];
+  referralBonuses: Array<{
+    id: string;
+    referredUserId: number;
+    amount: number;
+    status: string;
+    orderId: string;
+    createdAt: string;
+    creditedAt?: string;
+    usedAt?: string;
+  }>;
+  referredUsers: Array<{
+    id: number;
+    firstName: string;
+    lastName: string;
+    username: string;
+    totalOrders: number;
+    createdAt: string;
+  }>;
+};
+
+export type AdminUsersResponse = {
+  ok: true;
+  users: AdminUser[];
+  total: number;
 };
 
 export type CatalogResponse = {
@@ -89,6 +149,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   me: () => request<{ ok: true; user: ApiUser }>("/api/me"),
+  referral: () => request<{ ok: true; referralCode: string | null; referralLink: string | null; availableBonus: number; usedBonus: number; referredCount: number; maxBonuses: number; maxDiscount: number }>("/api/me/referral"),
+  applyReferral: (referralCode: string) => request<{ ok: true; referralCode: string; discount: number; referrerName: string }>("/api/orders/apply-referral", {
+    method: "POST",
+    body: JSON.stringify({ referralCode }),
+  }),
   catalog: () => request<CatalogResponse>("/api/catalog"),
   reviews: (productId: string) =>
     request<{ ok: true; reviews: ReviewRecord[] }>(
@@ -100,8 +165,9 @@ export const api = {
     quantity: number;
     contact?: string;
     comment?: string;
+    referralCode?: string;
   }) =>
-    request<{ ok: true; order: { id: string; status: string; createdAt: string } }>("/api/orders", {
+    request<{ ok: true; order: { id: string; number?: number; status: string; createdAt: string; referralDiscount?: number } }>("/api/orders", {
       method: "POST",
       body: JSON.stringify(body),
     }),
@@ -145,7 +211,7 @@ export const api = {
       description: string;
       nicotine: number;
       color: string;
-      price?: number | null; // <-- ДОБАВЛЕНО
+      price?: number | null;
       metrics?: Metrics;
     }) =>
       request<{ ok: true; product: Product }>("/api/admin/products", {
@@ -159,16 +225,20 @@ export const api = {
       description: string;
       nicotine: number;
       color: string;
-      price: number | null; // <-- ДОБАВЛЕНО
+      price: number | null;
       metrics: Metrics;
       seriesPrefix?: string;
     }>) =>
       request<{ ok: true; product: Product }>(`/api/admin/products/${encodeURIComponent(id)}`, {
         method: "PATCH",
         body: JSON.stringify(body),
-      }), // <-- ДОБАВЛЕНО
+      }),
     deleteProduct: (id: string) =>
       request<{ ok: true }>(`/api/admin/products/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    users: (search = "", limit = 50, offset = 0) =>
+      request<AdminUsersResponse>(`/api/admin/users?search=${encodeURIComponent(search)}&limit=${limit}&offset=${offset}`),
+    userDetails: (id: string) =>
+      request<{ ok: true; user: AdminUser }>(`/api/admin/users/${encodeURIComponent(id)}`),
   },
 };
 

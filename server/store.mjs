@@ -7,6 +7,15 @@ import { config } from "./config.mjs";
 
 const TIME_ZONE = process.env.TIME_ZONE ?? "Europe/Moscow";
 
+function normalizeSearch(value) {
+  return String(value ?? "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
 export function nowLabel(date = new Date()) {
   return new Intl.DateTimeFormat("ru-RU", {
     timeZone: TIME_ZONE,
@@ -25,7 +34,15 @@ export function shortId(prefix) {
 }
 
 function emptyDb() {
-  return { orders: [], requests: [], reviews: [], products: [], productOverrides: {} };
+  return {
+    orders: [],
+    requests: [],
+    reviews: [],
+    products: [],
+    productOverrides: {},
+    users: [],
+    referralBonuses: [],
+  };
 }
 
 export class Store {
@@ -200,6 +217,186 @@ export class Store {
       newRequests: this.data.requests.filter((request) => request.status === "new").length,
       reviews: this.data.reviews.length,
       customProducts: this.data.products.length,
+      users: this.data.users.length,
     };
+  }
+
+  // ---------- пользователи ----------
+  getUser(userId) {
+    return this.data.users.find((user) => Number(user.id) === Number(userId)) ?? null;
+  }
+
+  getUserByReferralCode(code) {
+    return this.data.users.find((user) => user.referralCode === code) ?? null;
+  }
+
+  upsertUser(userData) {
+    const existing = this.getUser(userData.id);
+    if (existing) {
+      Object.assign(existing, userData, { updatedAt: new Date().toISOString() });
+      this.save();
+      return existing;
+    }
+    const record = {
+      ...userData,
+      referralCode: userData.referralCode ?? this.generateReferralCode(userData.id),
+      referrerId: userData.referrerId ?? null,
+      referredCount: 0,
+      totalOrders: 0,
+      totalSpent: 0,
+      firstOrderAt: null,
+      lastOrderAt: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    this.data.users.unshift(record);
+    this.save();
+    return record;
+  }
+
+  generateReferralCode(userId) {
+    const base = String(userId).slice(-6);
+    const random = crypto.randomBytes(2).toString("hex").toUpperCase();
+    return `ref_${base}${random}`;
+  }
+
+  listUsers({ search = "", limit = 100, offset = 0 } = {}) {
+    let users = [...this.data.users];
+    if (search) {
+      const q = normalizeSearch(search);
+      users = users.filter((user) =>
+        normalizeSearch(`${user.firstName} ${user.lastName} ${user.username} ${user.id}`).includes(q),
+      );
+    }
+    // Сортируем по дате создания (новые сверху)
+    users.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    return users.slice(offset, offset + limit);
+  }
+
+  countUsers({ search = "" } = {}) {
+    if (!search) return this.data.users.length;
+    const q = normalizeSearch(search);
+    return this.data.users.filter((user) =>
+      normalizeSearch(`${user.firstName} ${user.lastName} ${user.username} ${user.id}`).includes(q),
+    ).length;
+  }
+
+  // ---------- реферальные бонусы ----------
+  addReferralBonus(bonus) {
+    const record = {
+      status: "pending", // pending | credited | used | canceled
+      createdAt: new Date().toISOString(),
+      ...bonus,
+    };
+    this.data.referralBonuses.unshift(record);
+    this.save();
+    return record;
+  }
+
+  getReferralBonus(id) {
+    return this.data.referralBonuses.find((bonus) => bonus.id === id) ?? null;
+  }
+
+  listReferralBonuses({ referrerId, referredUserId, status, limit = 100 } = {}) {
+    return this.data.referralBonuses
+      .filter((bonus) => (referrerId ? Number(bonus.referrerId) === Number(referrerId) : true))
+      .filter((bonus) => (referredUserId ? Number(bonus.referredUserId) === Number(referredUserId) : true))
+      .filter((bonus) => (status ? bonus.status === status : true))
+      .slice(0, limit);
+  }
+
+  updateReferralBonus(id, patch) {
+    const bonus = this.getReferralBonus(id);
+    if (!bonus) return null;
+    Object.assign(bonus, patch);
+    this.save();
+    return bonus;
+  }
+
+  getPendingReferralBonus(referrerId, referredUserId) {
+    return this.data.referralBonuses.find(
+      (bonus) =>
+        Number(bonus.referrerId) === Number(referrerId) &&
+        Number(bonus.referredUserId) === Number(referredUserId) &&
+        bonus.status === "pending",
+    ) ?? null;
+  }
+
+  getAvailableBonusAmount(referrerId) {
+    return this.data.referralBonuses
+      .filter((bonus) => Number(bonus.referrerId) === Number(referrerId) && bonus.status === "credited")
+      .reduce((sum, bonus) => sum + (bonus.amount ?? 100), 0);
+  }
+
+  getUsedBonusAmount(referrerId) {
+    return this.data.referralBonuses
+      .filter((bonus) => Number(bonus.referrerId) === Number(referrerId) && bonus.status === "used")
+      .reduce((sum, bonus) => sum + (bonus.amount ?? 100), 0);
+  }
+
+  // Начислить бонус рефереру когда заказ реферала становится delivered/done
+  creditReferralBonus(referredUserId, orderId) {
+    const referredUser = this.getUser(referredUserId);
+    if (!referredUser || !referredUser.referrerId) return null;
+
+    // Проверяем, что это первый заказ реферала
+    const userOrders = this.data.orders.filter(
+      (order) => Number(order.userId) === Number(referredUserId) && order.status === "delivered",
+    );
+    if (userOrders.length !== 1) return null; // Не первый завершённый заказ
+
+    // Проверяем, не начислен ли уже бонус
+    const existing = this.getPendingReferralBonus(referredUser.referrerId, referredUserId);
+    if (existing) {
+      // Обновляем существующий
+      return this.updateReferralBonus(existing.id, { status: "credited", orderId, creditedAt: new Date().toISOString() });
+    }
+
+    // Создаём новый бонус
+    return this.addReferralBonus({
+      id: shortId("RB"),
+      referrerId: referredUser.referrerId,
+      referredUserId,
+      amount: 100,
+      status: "credited",
+      orderId,
+      creditedAt: new Date().toISOString(),
+    });
+  }
+
+  // Отменить бонус если заказ отменён
+  cancelReferralBonus(referredUserId, orderId) {
+    const bonus = this.data.referralBonuses.find(
+      (b) => Number(b.referredUserId) === Number(referredUserId) && b.orderId === orderId && b.status !== "canceled",
+    );
+    if (bonus) {
+      return this.updateReferralBonus(bonus.id, { status: "canceled", canceledAt: new Date().toISOString() });
+    }
+    return null;
+  }
+
+  // Использовать бонус при оформлении заказа
+  useReferralBonuses(referrerId, orderId, maxAmount = 500) {
+    const available = this.data.referralBonuses
+      .filter((bonus) => Number(bonus.referrerId) === Number(referrerId) && bonus.status === "credited")
+      .sort((a, b) => (a.creditedAt > b.creditedAt ? 1 : -1)); // Сначала старые
+
+    let remaining = maxAmount;
+    const used = [];
+
+    for (const bonus of available) {
+      if (remaining <= 0) break;
+      const useAmount = Math.min(bonus.amount ?? 100, remaining);
+      this.updateReferralBonus(bonus.id, {
+        status: "used",
+        usedAt: new Date().toISOString(),
+        usedOrderId: orderId,
+        usedAmount: useAmount,
+      });
+      used.push({ bonusId: bonus.id, amount: useAmount });
+      remaining -= useAmount;
+    }
+
+    return used;
   }
 }
